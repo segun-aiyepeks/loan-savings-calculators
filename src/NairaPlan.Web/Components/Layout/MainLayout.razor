@@ -1,0 +1,59 @@
+﻿@inherits LayoutComponentBase
+
+<MudThemeProvider Theme="_theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+@Body
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">×</span>
+</div>
+
+@code {
+    private readonly MudTheme _theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#0B6E4F",
+            PrimaryDarken = "#08553D",
+            PrimaryLighten = "#E6F4EF",
+            PrimaryContrastText = "#FFFFFF",
+            Secondary = "#0F172A",
+            SecondaryContrastText = "#FFFFFF",
+            Background = "#F8FAFC",
+            Surface = "#FFFFFF",
+            TextPrimary = "#0F172A",
+            TextSecondary = "#475569",
+            TextDisabled = "#94A3B8",
+            LinesDefault = "#E2E8F0",
+            LinesInputs = "#CBD5E1",
+            Divider = "#E2E8F0",
+            Success = "#0B6E4F",
+            Warning = "#B45309",
+            Error = "#B91C1C",
+            Info = "#1D4ED8"
+        },
+        LayoutProperties = new LayoutProperties
+        {
+            DefaultBorderRadius = "12px"
+        },
+        Typography = new Typography
+        {
+            Default = new DefaultTypography
+            {
+                FontFamily = ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"]
+            },
+            Button = new ButtonTypography
+            {
+                TextTransform = "none",
+                FontWeight = "600",
+                FontSize = "0.875rem",
+                LineHeight = "1.428"
+            }
+        }
+    };
+}

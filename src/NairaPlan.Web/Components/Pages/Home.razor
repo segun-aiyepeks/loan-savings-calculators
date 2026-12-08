@@ -1,0 +1,857 @@
+﻿@page "/"
+@inherits MvvmComponentBase<NairaPlanWorkspaceViewModel>
+
+<PageTitle>NairaPlan — Loan &amp; Savings Calculators</PageTitle>
+
+<div class="np-shell">
+    <header class="np-topbar">
+        <div class="np-brand">
+            <div class="np-logo-mark" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                    <path d="M4 18V6L10.5 14.5V6M13.5 18V6L20 18V6" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </div>
+            <div class="np-brand-copy">
+                <span class="np-brand-name">NairaPlan</span>
+                <span class="np-brand-sub">Loan &amp; Savings Planner</span>
+            </div>
+        </div>
+
+        <nav class="np-nav-tabs" aria-label="Calculator workspaces">
+            <button type="button"
+                    class="np-nav-tab @(ViewModel.ActiveTab == NairaPlanTab.LoanCalculator ? "is-active" : "")"
+                    @onclick="@(() => ViewModel.SelectTab(NairaPlanTab.LoanCalculator))">
+                Loan Calculator
+            </button>
+            <button type="button"
+                    class="np-nav-tab @(ViewModel.ActiveTab == NairaPlanTab.SavingsCalculator ? "is-active" : "")"
+                    @onclick="@(() => ViewModel.SelectTab(NairaPlanTab.SavingsCalculator))">
+                Savings Calculator
+            </button>
+            <button type="button"
+                    class="np-nav-tab @(ViewModel.ActiveTab == NairaPlanTab.SavedQuotes ? "is-active" : "")"
+                    @onclick="@(() => ViewModel.SelectTab(NairaPlanTab.SavedQuotes))">
+                Saved Quotes
+                <span class="np-tab-count">@ViewModel.SavedQuotes.Count</span>
+            </button>
+        </nav>
+
+        <div class="np-topbar-meta">
+            <span class="np-mode-badge">SQLite · Kobo Precision</span>
+        </div>
+    </header>
+
+    <main class="np-main">
+        @if (!string.IsNullOrWhiteSpace(ViewModel.FeedbackMessage))
+        {
+            <div class="np-feedback @FeedbackCss(ViewModel.FeedbackSeverity)" role="status">
+                <span>@ViewModel.FeedbackMessage</span>
+                <MudIconButton Icon="@Icons.Material.Rounded.Close"
+                               Size="Size.Small"
+                               aria-label="Dismiss notification"
+                               OnClick="@(() => ViewModel.DismissFeedback())" />
+            </div>
+        }
+
+        @if (ViewModel.ActiveTab == NairaPlanTab.LoanCalculator)
+        {
+            <div class="np-workspace-grid">
+                <div class="np-input-backdrop @(ViewModel.IsMobileParamsOpen ? "is-mobile-open" : "")"
+                     @onclick="@(() => ViewModel.CloseMobileParamsCommand.Execute(null))">
+                    <section class="np-card np-input-card"
+                             aria-label="Loan parameters"
+                             @onclick:stopPropagation="true">
+                        <div class="np-card-header">
+                            <div>
+                                <h1 class="np-card-title">Loan Parameters</h1>
+                                <p class="np-card-sub">
+                                    @(ViewModel.EditingLoanCode is not null
+                                        ? $"Editing saved quote {ViewModel.EditingLoanCode}"
+                                        : "Configure amount, rate, tenor, and interest method")
+                                </p>
+                            </div>
+                            <div class="np-card-header-actions">
+                                @if (ViewModel.EditingLoanId.HasValue)
+                                {
+                                    <MudButton Variant="Variant.Outlined"
+                                               DropShadow="false"
+                                               Class="np-btn-secondary"
+                                               Disabled="@ViewModel.IsBusy"
+                                               OnClick="@(() => ViewModel.StartNewLoanQuoteCommand.Execute(null))">
+                                        New Quote
+                                    </MudButton>
+                                }
+                                <MudIconButton Icon="@Icons.Material.Rounded.Close"
+                                               Class="np-mobile-close-btn"
+                                               aria-label="Close loan parameters"
+                                               OnClick="@(() => ViewModel.CloseMobileParamsCommand.Execute(null))" />
+                            </div>
+                        </div>
+
+                        <div class="np-segment-group" role="group" aria-label="Interest calculation method">
+                            <button type="button"
+                                    class="np-segment-btn @(ViewModel.SelectedLoanMethod == LoanCalculationMethod.ReducingBalance ? "is-active" : "")"
+                                    @onclick="@(() => ViewModel.SetLoanMethodCommand.Execute(LoanCalculationMethod.ReducingBalance))">
+                                Reducing Balance
+                            </button>
+                            <button type="button"
+                                    class="np-segment-btn @(ViewModel.SelectedLoanMethod == LoanCalculationMethod.FlatRate ? "is-active" : "")"
+                                    @onclick="@(() => ViewModel.SetLoanMethodCommand.Execute(LoanCalculationMethod.FlatRate))">
+                                Flat Rate
+                            </button>
+                        </div>
+
+                        <div class="np-form-fields">
+                            <div class="np-field">
+                                <label class="np-label" for="loan-principal">Loan Principal (₦)</label>
+                                <MudNumericField T="decimal"
+                                                 id="loan-principal"
+                                                 Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense"
+                                                 Class="np-input"
+                                                 Min="1m"
+                                                 Max="1000000000m"
+                                                 Step="50000m"
+                                                 Immediate="true"
+                                                 HideSpinButtons="true"
+                                                 @bind-Value="ViewModel.LoanPrincipalNaira" />
+                            </div>
+
+                            <div class="np-grid-2">
+                                <div class="np-field">
+                                    <label class="np-label" for="loan-rate">Annual Rate (% p.a.)</label>
+                                    <MudNumericField T="decimal"
+                                                     id="loan-rate"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     Class="np-input"
+                                                     Min="0m"
+                                                     Max="120m"
+                                                     Step="0.5m"
+                                                     Immediate="true"
+                                                     HideSpinButtons="true"
+                                                     @bind-Value="ViewModel.LoanRatePercent" />
+                                </div>
+
+                                <div class="np-field">
+                                    <label class="np-label" for="loan-tenor">Tenor (Months)</label>
+                                    <MudNumericField T="int"
+                                                     id="loan-tenor"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     Class="np-input"
+                                                     Min="1"
+                                                     Max="360"
+                                                     Immediate="true"
+                                                     HideSpinButtons="true"
+                                                     @bind-Value="ViewModel.LoanTenorMonths" />
+                                </div>
+                            </div>
+
+                            <div class="np-toggle-row">
+                                <MudSwitch T="bool"
+                                           Color="Color.Primary"
+                                           @bind-Value="ViewModel.ShowLoanQuickCompare"
+                                           Label="Compare Flat vs. Reducing side-by-side" />
+                            </div>
+
+                            <div class="np-divider"></div>
+
+                            <div class="np-field">
+                                <label class="np-label" for="loan-quote-name">Quote Label</label>
+                                <MudTextField T="string"
+                                              id="loan-quote-name"
+                                              Variant="Variant.Outlined"
+                                              Margin="Margin.Dense"
+                                              Class="np-input"
+                                              Placeholder="e.g., Commercial Bank Salary Loan"
+                                              Immediate="true"
+                                              @bind-Value="ViewModel.LoanQuoteName" />
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(ViewModel.LoanValidationError))
+                            {
+                                <div class="np-inline-error" role="alert">@ViewModel.LoanValidationError</div>
+                            }
+
+                            <MudButton Variant="Variant.Filled"
+                                       DropShadow="false"
+                                       FullWidth="true"
+                                       Class="np-btn-primary"
+                                       Disabled="@ViewModel.IsBusy"
+                                       OnClick="@(() => ViewModel.SaveLoanQuoteCommand.ExecuteAsync(null))">
+                                @(ViewModel.EditingLoanCode is not null
+                                    ? $"Update {ViewModel.EditingLoanCode}"
+                                    : "Save Loan Quote")
+                            </MudButton>
+
+                            <MudButton Variant="Variant.Outlined"
+                                       DropShadow="false"
+                                       FullWidth="true"
+                                       Class="np-btn-secondary np-mobile-only-btn"
+                                       OnClick="@(() => ViewModel.CloseMobileParamsCommand.Execute(null))">
+                                View Schedule
+                            </MudButton>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="np-results-pane" aria-label="Loan calculation breakdown">
+                    @if (ViewModel.LoanSummary is { } summary)
+                    {
+                        <div class="np-kpi-grid">
+                            <div class="np-kpi-card np-kpi-highlight">
+                                <span class="np-kpi-label">Monthly Payment</span>
+                                <span class="np-kpi-value np-num">@NairaPlanWorkspaceViewModel.FormatNaira(summary.MonthlyPaymentKobo)</span>
+                                <span class="np-kpi-meta">@(summary.Method == LoanCalculationMethod.ReducingBalance ? "Amortizing EMI" : "Fixed monthly charge")</span>
+                            </div>
+                            <div class="np-kpi-card">
+                                <span class="np-kpi-label">Total Interest</span>
+                                <span class="np-kpi-value np-num">@NairaPlanWorkspaceViewModel.FormatNaira(summary.TotalInterestKobo)</span>
+                                <span class="np-kpi-meta">Over @summary.TenorMonths month(s)</span>
+                            </div>
+                            <div class="np-kpi-card">
+                                <span class="np-kpi-label">Total Repayment</span>
+                                <span class="np-kpi-value np-num">@NairaPlanWorkspaceViewModel.FormatNaira(summary.TotalRepaymentKobo)</span>
+                                <span class="np-kpi-meta">Principal + Interest</span>
+                            </div>
+                            <div class="np-kpi-card">
+                                <span class="np-kpi-label">@(summary.Method == LoanCalculationMethod.ReducingBalance ? "Effective Rate (EAR)" : "Nominal Annual Cost")</span>
+                                <span class="np-kpi-value np-num">@summary.EffectiveAnnualRatePercent.ToString("0.00")%</span>
+                                <span class="np-kpi-meta">Closing balance ₦0.00</span>
+                            </div>
+                        </div>
+
+                        @if (ViewModel.ShowLoanQuickCompare && ViewModel.LoanQuickComparison is { } cmp)
+                        {
+                            <div class="np-card np-compare-banner" aria-label="Flat vs Reducing Balance comparison">
+                                <div class="np-compare-banner-head">
+                                    <div>
+                                        <h2 class="np-section-title">Flat Rate vs. Reducing Balance</h2>
+                                        <p class="np-card-sub">Same @NairaPlanWorkspaceViewModel.FormatNaira(summary.PrincipalKobo) at @summary.AnnualInterestRatePercent.ToString("0.##")% p.a. for @summary.TenorMonths months</p>
+                                    </div>
+                                    <span class="np-savings-pill np-num">
+                                        Reducing saves @NairaPlanWorkspaceViewModel.FormatNaira(cmp.TotalInterestSavedKobo) interest
+                                    </span>
+                                </div>
+                                <div class="np-compare-mini-grid">
+                                    <div class="np-mini-box @(ViewModel.SelectedLoanMethod == LoanCalculationMethod.ReducingBalance ? "is-selected" : "")">
+                                        <span class="np-mini-title">Reducing Balance</span>
+                                        <span class="np-mini-metric np-num">@NairaPlanWorkspaceViewModel.FormatNaira(cmp.ReducingBalance.MonthlyPaymentKobo) / mo</span>
+                                        <span class="np-mini-detail np-num">Total Interest: @NairaPlanWorkspaceViewModel.FormatNaira(cmp.ReducingBalance.TotalInterestKobo) · Total: @NairaPlanWorkspaceViewModel.FormatNaira(cmp.ReducingBalance.TotalRepaymentKobo)</span>
+                                    </div>
+                                    <div class="np-mini-box @(ViewModel.SelectedLoanMethod == LoanCalculationMethod.FlatRate ? "is-selected" : "")">
+                                        <span class="np-mini-title">Flat Rate</span>
+                                        <span class="np-mini-metric np-num">@NairaPlanWorkspaceViewModel.FormatNaira(cmp.FlatRate.MonthlyPaymentKobo) / mo</span>
+                                        <span class="np-mini-detail np-num">Total Interest: @NairaPlanWorkspaceViewModel.FormatNaira(cmp.FlatRate.TotalInterestKobo) · Total: @NairaPlanWorkspaceViewModel.FormatNaira(cmp.FlatRate.TotalRepaymentKobo)</span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+
+                        <div class="np-card np-table-card">
+                            <div class="np-card-header np-table-header">
+                                <h2 class="np-section-title">Repayment Schedule (@summary.Schedule.Count months)</h2>
+                                <span class="np-card-sub">Final installment absorbs kobo residual to reach ₦0.00</span>
+                            </div>
+                            <div class="np-table-scroll">
+                                <table class="np-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Month</th>
+                                            <th class="np-col-right">Opening</th>
+                                            <th class="np-col-right">Principal</th>
+                                            <th class="np-col-right">Interest</th>
+                                            <th class="np-col-right">Total Payment</th>
+                                            <th class="np-col-right">Closing</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (LoanScheduleRow row in summary.Schedule)
+                                        {
+                                            <tr>
+                                                <td class="np-num">@row.Period</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.OpeningBalanceKobo)</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.PrincipalPaidKobo)</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.InterestPaidKobo)</td>
+                                                <td class="np-col-right np-num np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(row.TotalPaymentKobo)</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.ClosingBalanceKobo)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="np-card np-empty-state">
+                            <p>Adjust your loan inputs to view the live repayment schedule.</p>
+                        </div>
+                    }
+                </section>
+            </div>
+
+            <button type="button"
+                    class="np-mobile-params-bar"
+                    aria-expanded="@ViewModel.IsMobileParamsOpen.ToString().ToLowerInvariant()"
+                    aria-label="Edit loan parameters or save quote"
+                    @onclick="@(() => ViewModel.OpenMobileParamsCommand.Execute(null))">
+                <div class="np-mobile-params-copy">
+                    <span class="np-mobile-params-title">
+                        @(ViewModel.EditingLoanCode is not null
+                            ? $"Editing {ViewModel.EditingLoanCode}"
+                            : "Loan Parameters")
+                    </span>
+                    <span class="np-mobile-params-sub np-num">@ViewModel.MobileLoanParamsSummary</span>
+                </div>
+                <span class="np-mobile-params-cta">
+                    <span>Edit / Save</span>
+                    <MudIcon Icon="@Icons.Material.Rounded.KeyboardArrowUp" Size="Size.Small" />
+                </span>
+            </button>
+        }
+        else if (ViewModel.ActiveTab == NairaPlanTab.SavingsCalculator)
+        {
+            <div class="np-workspace-grid">
+                <div class="np-input-backdrop @(ViewModel.IsMobileParamsOpen ? "is-mobile-open" : "")"
+                     @onclick="@(() => ViewModel.CloseMobileParamsCommand.Execute(null))">
+                    <section class="np-card np-input-card"
+                             aria-label="Savings parameters"
+                             @onclick:stopPropagation="true">
+                        <div class="np-card-header">
+                            <div>
+                                <h1 class="np-card-title">Savings &amp; Deposit</h1>
+                                <p class="np-card-sub">
+                                    @(ViewModel.EditingSavingsCode is not null
+                                        ? $"Editing saved quote {ViewModel.EditingSavingsCode}"
+                                        : "Compare recurring target plans & fixed deposits")
+                                </p>
+                            </div>
+                            <div class="np-card-header-actions">
+                                @if (ViewModel.EditingSavingsId.HasValue)
+                                {
+                                    <MudButton Variant="Variant.Outlined"
+                                               DropShadow="false"
+                                               Class="np-btn-secondary"
+                                               Disabled="@ViewModel.IsBusy"
+                                               OnClick="@(() => ViewModel.StartNewSavingsQuoteCommand.Execute(null))">
+                                        New Quote
+                                    </MudButton>
+                                }
+                                <MudIconButton Icon="@Icons.Material.Rounded.Close"
+                                               Class="np-mobile-close-btn"
+                                               aria-label="Close savings parameters"
+                                               OnClick="@(() => ViewModel.CloseMobileParamsCommand.Execute(null))" />
+                            </div>
+                        </div>
+
+                        <div class="np-segment-group" role="group" aria-label="Savings product type">
+                            <button type="button"
+                                    class="np-segment-btn @(ViewModel.SelectedSavingsMode == SavingsMode.RecurringTarget ? "is-active" : "")"
+                                    @onclick="@(() => ViewModel.SetSavingsModeCommand.Execute(SavingsMode.RecurringTarget))">
+                                Recurring Target
+                            </button>
+                            <button type="button"
+                                    class="np-segment-btn @(ViewModel.SelectedSavingsMode == SavingsMode.FixedDeposit ? "is-active" : "")"
+                                    @onclick="@(() => ViewModel.SetSavingsModeCommand.Execute(SavingsMode.FixedDeposit))">
+                                Fixed Deposit
+                            </button>
+                        </div>
+
+                        <div class="np-form-fields">
+                            <div class="np-field">
+                                <label class="np-label" for="savings-initial">
+                                    @(ViewModel.SelectedSavingsMode == SavingsMode.FixedDeposit ? "Lump-Sum Principal (₦)" : "Initial Deposit (₦)")
+                                </label>
+                                <MudNumericField T="decimal"
+                                                 id="savings-initial"
+                                                 Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense"
+                                                 Class="np-input"
+                                                 Min="0m"
+                                                 Max="1000000000m"
+                                                 Step="25000m"
+                                                 Immediate="true"
+                                                 HideSpinButtons="true"
+                                                 @bind-Value="ViewModel.SavingsInitialNaira" />
+                            </div>
+
+                            @if (ViewModel.SelectedSavingsMode == SavingsMode.RecurringTarget)
+                            {
+                                <div class="np-field">
+                                    <label class="np-label" for="savings-monthly">Monthly Contribution (₦)</label>
+                                    <MudNumericField T="decimal"
+                                                     id="savings-monthly"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     Class="np-input"
+                                                     Min="1m"
+                                                     Max="1000000000m"
+                                                     Step="10000m"
+                                                     Immediate="true"
+                                                     HideSpinButtons="true"
+                                                     @bind-Value="ViewModel.SavingsMonthlyNaira" />
+                                </div>
+                            }
+
+                            <div class="np-grid-2">
+                                <div class="np-field">
+                                    <label class="np-label" for="savings-rate">Annual Rate (% p.a.)</label>
+                                    <MudNumericField T="decimal"
+                                                     id="savings-rate"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     Class="np-input"
+                                                     Min="0m"
+                                                     Max="100m"
+                                                     Step="0.5m"
+                                                     Immediate="true"
+                                                     HideSpinButtons="true"
+                                                     @bind-Value="ViewModel.SavingsRatePercent" />
+                                </div>
+
+                                <div class="np-field">
+                                    <label class="np-label" for="savings-tenor">Tenor (Months)</label>
+                                    <MudNumericField T="int"
+                                                     id="savings-tenor"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     Class="np-input"
+                                                     Min="1"
+                                                     Max="360"
+                                                     Immediate="true"
+                                                     HideSpinButtons="true"
+                                                     @bind-Value="ViewModel.SavingsTenorMonths" />
+                                </div>
+                            </div>
+
+                            @if (ViewModel.SelectedSavingsMode == SavingsMode.FixedDeposit)
+                            {
+                                <div class="np-field">
+                                    <span class="np-label">Interest Payout &amp; Compounding</span>
+                                    <div class="np-segment-group" role="group" aria-label="Compounding option">
+                                        <button type="button"
+                                                class="np-segment-btn @(ViewModel.SelectedCompounding == CompoundingFrequency.Monthly ? "is-active" : "")"
+                                                @onclick="@(() => ViewModel.SetCompoundingModeCommand.Execute(CompoundingFrequency.Monthly))">
+                                            Monthly Compounding
+                                        </button>
+                                        <button type="button"
+                                                class="np-segment-btn @(ViewModel.SelectedCompounding == CompoundingFrequency.AtMaturity ? "is-active" : "")"
+                                                @onclick="@(() => ViewModel.SetCompoundingModeCommand.Execute(CompoundingFrequency.AtMaturity))">
+                                            At Maturity
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="np-toggle-row">
+                                <MudSwitch T="bool"
+                                           Color="Color.Primary"
+                                           @bind-Value="ViewModel.ApplyWithholdingTax"
+                                           Label="Deduct 10% Nigerian Withholding Tax (WHT) on interest" />
+                            </div>
+
+                            <div class="np-divider"></div>
+
+                            <div class="np-field">
+                                <label class="np-label" for="savings-quote-name">Quote Label</label>
+                                <MudTextField T="string"
+                                              id="savings-quote-name"
+                                              Variant="Variant.Outlined"
+                                              Margin="Margin.Dense"
+                                              Class="np-input"
+                                              Placeholder="e.g., 12-Month Treasury Note"
+                                              Immediate="true"
+                                              @bind-Value="ViewModel.SavingsQuoteName" />
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(ViewModel.SavingsValidationError))
+                            {
+                                <div class="np-inline-error" role="alert">@ViewModel.SavingsValidationError</div>
+                            }
+
+                            <MudButton Variant="Variant.Filled"
+                                       DropShadow="false"
+                                       FullWidth="true"
+                                       Class="np-btn-primary"
+                                       Disabled="@ViewModel.IsBusy"
+                                       OnClick="@(() => ViewModel.SaveSavingsQuoteCommand.ExecuteAsync(null))">
+                                @(ViewModel.EditingSavingsCode is not null
+                                    ? $"Update {ViewModel.EditingSavingsCode}"
+                                    : "Save Savings Quote")
+                            </MudButton>
+
+                            <MudButton Variant="Variant.Outlined"
+                                       DropShadow="false"
+                                       FullWidth="true"
+                                       Class="np-btn-secondary np-mobile-only-btn"
+                                       OnClick="@(() => ViewModel.CloseMobileParamsCommand.Execute(null))">
+                                View Schedule
+                            </MudButton>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="np-results-pane" aria-label="Savings projection breakdown">
+                    @if (ViewModel.SavingsSummary is { } sav)
+                    {
+                        <div class="np-kpi-grid">
+                            <div class="np-kpi-card np-kpi-highlight">
+                                <span class="np-kpi-label">Maturity Value</span>
+                                <span class="np-kpi-value np-num">@NairaPlanWorkspaceViewModel.FormatNaira(sav.FinalBalanceKobo)</span>
+                                <span class="np-kpi-meta">@(sav.Compounding == CompoundingFrequency.AtMaturity ? "Credited at maturity" : "Monthly compounded")</span>
+                            </div>
+                            <div class="np-kpi-card">
+                                <span class="np-kpi-label">Total Contributed</span>
+                                <span class="np-kpi-value np-num">@NairaPlanWorkspaceViewModel.FormatNaira(sav.TotalPrincipalContributedKobo)</span>
+                                <span class="np-kpi-meta">@(sav.Mode == SavingsMode.FixedDeposit ? "Single lump sum" : $"{NairaPlanWorkspaceViewModel.FormatNaira(sav.MonthlyContributionKobo)} / mo")</span>
+                            </div>
+                            <div class="np-kpi-card">
+                                <span class="np-kpi-label">Net Interest Earned</span>
+                                <span class="np-kpi-value np-num">@NairaPlanWorkspaceViewModel.FormatNaira(sav.TotalNetInterestKobo)</span>
+                                <span class="np-kpi-meta">Gross: @NairaPlanWorkspaceViewModel.FormatNaira(sav.TotalGrossInterestKobo)</span>
+                            </div>
+                            <div class="np-kpi-card">
+                                <span class="np-kpi-label">WHT Deducted (10%)</span>
+                                <span class="np-kpi-value np-num">@NairaPlanWorkspaceViewModel.FormatNaira(sav.TotalWithholdingTaxKobo)</span>
+                                <span class="np-kpi-meta">@(sav.ApplyWithholdingTax ? "Applied on earned interest" : "Tax exempt (0%)")</span>
+                            </div>
+                        </div>
+
+                        <div class="np-card np-table-card">
+                            <div class="np-card-header np-table-header">
+                                <h2 class="np-section-title">Growth &amp; Accrual Schedule (@sav.Schedule.Count months)</h2>
+                                <span class="np-card-sub">
+                                    @(sav.Compounding == CompoundingFrequency.AtMaturity
+                                        ? "Simple interest tracks monthly and credits at maturity"
+                                        : "Deposits applied at start of period before monthly compounding")
+                                </span>
+                            </div>
+                            <div class="np-table-scroll">
+                                <table class="np-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Month</th>
+                                            <th class="np-col-right">Opening</th>
+                                            <th class="np-col-right">Deposit</th>
+                                            <th class="np-col-right">Gross Int.</th>
+                                            <th class="np-col-right">WHT</th>
+                                            <th class="np-col-right">Net Int.</th>
+                                            <th class="np-col-right">Balance</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (SavingsScheduleRow row in sav.Schedule)
+                                        {
+                                            <tr>
+                                                <td class="np-num">@row.Period</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.OpeningBalanceKobo)</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.ContributionKobo)</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.GrossInterestKobo)</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.WithholdingTaxKobo)</td>
+                                                <td class="np-col-right np-num">@NairaPlanWorkspaceViewModel.FormatNaira(row.NetInterestKobo)</td>
+                                                <td class="np-col-right np-num np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(row.ClosingBalanceKobo)</td>
+                                                <td>
+                                                    <span class="np-status-pill @(row.StatusLabel == "Accrued" ? "is-accrued" : "is-credited")">
+                                                        @row.StatusLabel
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="np-card np-empty-state">
+                            <p>Adjust your savings inputs to view your growth projection.</p>
+                        </div>
+                    }
+                </section>
+            </div>
+
+            <button type="button"
+                    class="np-mobile-params-bar"
+                    aria-expanded="@ViewModel.IsMobileParamsOpen.ToString().ToLowerInvariant()"
+                    aria-label="Edit savings parameters or save quote"
+                    @onclick="@(() => ViewModel.OpenMobileParamsCommand.Execute(null))">
+                <div class="np-mobile-params-copy">
+                    <span class="np-mobile-params-title">
+                        @(ViewModel.EditingSavingsCode is not null
+                            ? $"Editing {ViewModel.EditingSavingsCode}"
+                            : "Savings & Deposit")
+                    </span>
+                    <span class="np-mobile-params-sub np-num">@ViewModel.MobileSavingsParamsSummary</span>
+                </div>
+                <span class="np-mobile-params-cta">
+                    <span>Edit / Save</span>
+                    <MudIcon Icon="@Icons.Material.Rounded.KeyboardArrowUp" Size="Size.Small" />
+                </span>
+            </button>
+        }
+        else
+        {
+            <div class="np-quotes-pane">
+                <div class="np-toolbar-row">
+                    <div class="np-toolbar-left">
+                        <div class="np-search-wrap">
+                            <MudTextField T="string"
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Class="np-input np-search"
+                                          Placeholder="Search quote label or code (e.g. CALC-0001)"
+                                          Immediate="true"
+                                          Adornment="Adornment.Start"
+                                          AdornmentIcon="@Icons.Material.Rounded.Search"
+                                          @bind-Value="ViewModel.QuoteSearchText" />
+                        </div>
+
+                        <div class="np-chip-bar" role="group" aria-label="Filter saved quotes">
+                            <button type="button"
+                                    class="np-chip @(ViewModel.QuoteFilterKind == NairaPlanQuoteFilter.All ? "is-selected" : "")"
+                                    @onclick="@(() => ViewModel.SetQuoteFilterCommand.Execute(NairaPlanQuoteFilter.All))">
+                                All (@ViewModel.SavedQuotes.Count)
+                            </button>
+                            <button type="button"
+                                    class="np-chip @(ViewModel.QuoteFilterKind == NairaPlanQuoteFilter.Loans ? "is-selected" : "")"
+                                    @onclick="@(() => ViewModel.SetQuoteFilterCommand.Execute(NairaPlanQuoteFilter.Loans))">
+                                Loans (@ViewModel.SavedQuotes.Count(q => q.Kind == SavedScenarioKind.Loan))
+                            </button>
+                            <button type="button"
+                                    class="np-chip @(ViewModel.QuoteFilterKind == NairaPlanQuoteFilter.Savings ? "is-selected" : "")"
+                                    @onclick="@(() => ViewModel.SetQuoteFilterCommand.Execute(NairaPlanQuoteFilter.Savings))">
+                                Savings (@ViewModel.SavedQuotes.Count(q => q.Kind == SavedScenarioKind.Savings))
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="np-toolbar-actions">
+                        <span class="np-compare-counter">@ViewModel.SelectedCompareCount / 2 selected</span>
+                        @if (ViewModel.SelectedCompareCount > 0)
+                        {
+                            <MudButton Variant="Variant.Outlined"
+                                       DropShadow="false"
+                                       Class="np-btn-secondary"
+                                       OnClick="@(() => ViewModel.ClearCompareSelectionCommand.Execute(null))">
+                                Clear
+                            </MudButton>
+                        }
+                        <MudButton Variant="Variant.Filled"
+                                   DropShadow="false"
+                                   Class="np-btn-primary"
+                                   Disabled="@(ViewModel.SelectedCompareCount != 2 || ViewModel.IsBusy)"
+                                   OnClick="@(() => ViewModel.OpenCompareModalCommand.ExecuteAsync(null))">
+                            Compare Selected
+                        </MudButton>
+                    </div>
+                </div>
+
+                @if (ViewModel.IsLoading)
+                {
+                    <div class="np-card np-empty-state">
+                        <p>Loading saved quotes from SQLite...</p>
+                    </div>
+                }
+                else if (ViewModel.FilteredQuotes.Count == 0)
+                {
+                    <div class="np-card np-empty-state">
+                        <p>No saved quotes match your current filter.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="np-quotes-scroll">
+                        <div class="np-quotes-grid">
+                            @foreach (SavedScenarioDto quote in ViewModel.FilteredQuotes)
+                            {
+                                bool isPicked = ViewModel.IsSelectedForCompare(quote.Id);
+                                <article class="np-card np-quote-card @(isPicked ? "is-picked" : "")">
+                                    <div class="np-quote-head">
+                                        <span class="np-code-badge">@quote.ScenarioCode</span>
+                                        <span class="np-kind-pill @(quote.Kind == SavedScenarioKind.Loan ? "is-loan" : "is-savings")">
+                                            @(quote.Kind == SavedScenarioKind.Loan
+                                                ? (quote.LoanMethod == LoanCalculationMethod.FlatRate ? "Loan · Flat Rate" : "Loan · Reducing")
+                                                : (quote.SavingsMode == SavingsMode.FixedDeposit ? "Savings · Fixed Deposit" : "Savings · Recurring"))
+                                        </span>
+                                    </div>
+
+                                    <h2 class="np-quote-title">@quote.Name</h2>
+
+                                    <div class="np-quote-specs np-num">
+                                        <span>@(quote.Kind == SavedScenarioKind.Loan ? "Principal" : "Initial"): @NairaPlanWorkspaceViewModel.FormatNaira(quote.PrincipalOrInitialKobo)</span>
+                                        <span>Rate: @quote.AnnualRatePercent.ToString("0.##")% p.a.</span>
+                                        <span>Tenor: @quote.TenorMonths mo</span>
+                                    </div>
+
+                                    <div class="np-quote-metrics">
+                                        <div>
+                                            <span class="np-kpi-label">@(quote.Kind == SavedScenarioKind.Loan ? "Monthly Payment" : (quote.SavingsMode == SavingsMode.RecurringTarget ? "Monthly Deposit" : "Compounding"))</span>
+                                            <span class="np-quote-metric-val np-num">
+                                                @(quote.Kind == SavedScenarioKind.Loan || quote.SavingsMode == SavingsMode.RecurringTarget
+                                                    ? NairaPlanWorkspaceViewModel.FormatNaira(quote.HeadlineAmountKobo)
+                                                    : (quote.Compounding == CompoundingFrequency.AtMaturity ? "At Maturity" : "Monthly"))
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span class="np-kpi-label">@(quote.Kind == SavedScenarioKind.Loan ? "Total Repayment" : "Maturity Value")</span>
+                                            <span class="np-quote-metric-val np-num np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(quote.FinalAmountKobo)</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="np-quote-actions">
+                                        <MudButton Variant="Variant.Outlined"
+                                                   DropShadow="false"
+                                                   Class="@(isPicked ? "np-btn-selected" : "np-btn-secondary")"
+                                                   OnClick="@(() => ViewModel.ToggleCompareSelectionCommand.Execute(quote))">
+                                            @(isPicked ? "Selected ✓" : "Select Compare")
+                                        </MudButton>
+                                        <MudButton Variant="Variant.Filled"
+                                                   DropShadow="false"
+                                                   Class="np-btn-primary"
+                                                   OnClick="@(() => ViewModel.LoadQuoteCommand.Execute(quote))">
+                                            Load / Edit
+                                        </MudButton>
+                                        <MudButton Variant="Variant.Text"
+                                                   DropShadow="false"
+                                                   Class="np-btn-danger"
+                                                   Disabled="@ViewModel.IsBusy"
+                                                   OnClick="@(() => ViewModel.DeleteQuoteCommand.ExecuteAsync(quote.Id))">
+                                            Delete
+                                        </MudButton>
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </main>
+</div>
+
+@if (ViewModel.IsCompareModalOpen && ViewModel.ActiveComparison is { } comp)
+{
+    <div class="np-modal-backdrop" @onclick="@(() => ViewModel.CloseCompareModalCommand.Execute(null))">
+        <div class="np-modal-card" role="dialog" aria-modal="true" aria-label="Side-by-side quote comparison" @onclick:stopPropagation="true">
+            <div class="np-card-header">
+                <div>
+                    <h2 class="np-card-title">Side-by-Side Comparison</h2>
+                    <p class="np-card-sub">@comp.LeftScenario.ScenarioCode vs. @comp.RightScenario.ScenarioCode</p>
+                </div>
+                <MudIconButton Icon="@Icons.Material.Rounded.Close"
+                               aria-label="Close comparison modal"
+                               OnClick="@(() => ViewModel.CloseCompareModalCommand.Execute(null))" />
+            </div>
+
+            @if (comp.Kind == SavedScenarioKind.Loan && comp.LeftLoan is { } lLeft && comp.RightLoan is { } lRight)
+            {
+                <div class="np-compare-modal-grid">
+                    <div class="np-card np-compare-col">
+                        <span class="np-code-badge">@comp.LeftScenario.ScenarioCode</span>
+                        <h3 class="np-quote-title">@comp.LeftScenario.Name</h3>
+                        <dl class="np-compare-dl np-num">
+                            <div><dt>Method</dt><dd>@(lLeft.Method == LoanCalculationMethod.FlatRate ? "Flat Rate" : "Reducing Balance")</dd></div>
+                            <div><dt>Principal</dt><dd>@NairaPlanWorkspaceViewModel.FormatNaira(lLeft.PrincipalKobo)</dd></div>
+                            <div><dt>Rate / Tenor</dt><dd>@lLeft.AnnualInterestRatePercent.ToString("0.##")% · @lLeft.TenorMonths mo</dd></div>
+                            <div><dt>Monthly Payment</dt><dd class="np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(lLeft.MonthlyPaymentKobo)</dd></div>
+                            <div><dt>Total Interest</dt><dd>@NairaPlanWorkspaceViewModel.FormatNaira(lLeft.TotalInterestKobo)</dd></div>
+                            <div><dt>Total Repayment</dt><dd class="np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(lLeft.TotalRepaymentKobo)</dd></div>
+                        </dl>
+                    </div>
+
+                    <div class="np-card np-compare-col">
+                        <span class="np-code-badge">@comp.RightScenario.ScenarioCode</span>
+                        <h3 class="np-quote-title">@comp.RightScenario.Name</h3>
+                        <dl class="np-compare-dl np-num">
+                            <div><dt>Method</dt><dd>@(lRight.Method == LoanCalculationMethod.FlatRate ? "Flat Rate" : "Reducing Balance")</dd></div>
+                            <div><dt>Principal</dt><dd>@NairaPlanWorkspaceViewModel.FormatNaira(lRight.PrincipalKobo)</dd></div>
+                            <div><dt>Rate / Tenor</dt><dd>@lRight.AnnualInterestRatePercent.ToString("0.##")% · @lRight.TenorMonths mo</dd></div>
+                            <div><dt>Monthly Payment</dt><dd class="np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(lRight.MonthlyPaymentKobo)</dd></div>
+                            <div><dt>Total Interest</dt><dd>@NairaPlanWorkspaceViewModel.FormatNaira(lRight.TotalInterestKobo)</dd></div>
+                            <div><dt>Total Repayment</dt><dd class="np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(lRight.TotalRepaymentKobo)</dd></div>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="np-compare-delta np-num">
+                    @{
+                        long intDiff = Math.Abs(lLeft.TotalInterestKobo - lRight.TotalInterestKobo);
+                        string cheaper = lLeft.TotalInterestKobo == lRight.TotalInterestKobo
+                            ? "Both quotes carry identical total interest."
+                            : (lLeft.TotalInterestKobo < lRight.TotalInterestKobo ? comp.LeftScenario.ScenarioCode : comp.RightScenario.ScenarioCode)
+                              + $" saves {NairaPlanWorkspaceViewModel.FormatNaira(intDiff)} in total interest.";
+                    }
+                    @cheaper
+                </div>
+            }
+            else if (comp.Kind == SavedScenarioKind.Savings && comp.LeftSavings is { } sLeft && comp.RightSavings is { } sRight)
+            {
+                <div class="np-compare-modal-grid">
+                    <div class="np-card np-compare-col">
+                        <span class="np-code-badge">@comp.LeftScenario.ScenarioCode</span>
+                        <h3 class="np-quote-title">@comp.LeftScenario.Name</h3>
+                        <dl class="np-compare-dl np-num">
+                            <div><dt>Product</dt><dd>@(sLeft.Mode == SavingsMode.FixedDeposit ? "Fixed Deposit" : "Recurring Target")</dd></div>
+                            <div><dt>Compounding</dt><dd>@(sLeft.Compounding == CompoundingFrequency.AtMaturity ? "At Maturity" : "Monthly")</dd></div>
+                            <div><dt>Rate / Tenor</dt><dd>@sLeft.AnnualInterestRatePercent.ToString("0.##")% · @sLeft.TenorMonths mo</dd></div>
+                            <div><dt>Contributed</dt><dd>@NairaPlanWorkspaceViewModel.FormatNaira(sLeft.TotalPrincipalContributedKobo)</dd></div>
+                            <div><dt>Net Interest</dt><dd>@NairaPlanWorkspaceViewModel.FormatNaira(sLeft.TotalNetInterestKobo)</dd></div>
+                            <div><dt>Maturity Value</dt><dd class="np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(sLeft.FinalBalanceKobo)</dd></div>
+                        </dl>
+                    </div>
+
+                    <div class="np-card np-compare-col">
+                        <span class="np-code-badge">@comp.RightScenario.ScenarioCode</span>
+                        <h3 class="np-quote-title">@comp.RightScenario.Name</h3>
+                        <dl class="np-compare-dl np-num">
+                            <div><dt>Product</dt><dd>@(sRight.Mode == SavingsMode.FixedDeposit ? "Fixed Deposit" : "Recurring Target")</dd></div>
+                            <div><dt>Compounding</dt><dd>@(sRight.Compounding == CompoundingFrequency.AtMaturity ? "At Maturity" : "Monthly")</dd></div>
+                            <div><dt>Rate / Tenor</dt><dd>@sRight.AnnualInterestRatePercent.ToString("0.##")% · @sRight.TenorMonths mo</dd></div>
+                            <div><dt>Contributed</dt><dd>@NairaPlanWorkspaceViewModel.FormatNaira(sRight.TotalPrincipalContributedKobo)</dd></div>
+                            <div><dt>Net Interest</dt><dd>@NairaPlanWorkspaceViewModel.FormatNaira(sRight.TotalNetInterestKobo)</dd></div>
+                            <div><dt>Maturity Value</dt><dd class="np-strong">@NairaPlanWorkspaceViewModel.FormatNaira(sRight.FinalBalanceKobo)</dd></div>
+                        </dl>
+                    </div>
+                </div>
+
+                <div class="np-compare-delta np-num">
+                    @{
+                        long netDiff = Math.Abs(sLeft.FinalBalanceKobo - sRight.FinalBalanceKobo);
+                        string higher = sLeft.FinalBalanceKobo == sRight.FinalBalanceKobo
+                            ? "Both quotes reach the exact same maturity balance."
+                            : (sLeft.FinalBalanceKobo > sRight.FinalBalanceKobo ? comp.LeftScenario.ScenarioCode : comp.RightScenario.ScenarioCode)
+                              + $" yields {NairaPlanWorkspaceViewModel.FormatNaira(netDiff)} higher maturity balance.";
+                    }
+                    @higher
+                </div>
+            }
+
+            <div class="np-modal-footer">
+                <MudButton Variant="Variant.Filled"
+                           DropShadow="false"
+                           Class="np-btn-primary"
+                           OnClick="@(() => ViewModel.CloseCompareModalCommand.Execute(null))">
+                    Done
+                </MudButton>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await ViewModel.LoadWorkspaceAsync();
+    }
+
+    private static string FeedbackCss(NairaPlanFeedbackSeverity severity) => severity switch
+    {
+        NairaPlanFeedbackSeverity.Warning => "is-warning",
+        NairaPlanFeedbackSeverity.Error => "is-error",
+        _ => "is-info"
+    };
+}
