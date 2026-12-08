@@ -1,0 +1,12 @@
+# Build outputs
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Local SQLite database files
+data/*.db
+data/*.db-shm
+data/*.db-wal
+*.design.db
